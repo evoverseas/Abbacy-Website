@@ -2735,7 +2735,7 @@ if (document.readyState === 'loading') {
   else run();
 })();
 
-/* ── GA4: call and WhatsApp click tracking (forms untouched) ── */
+/* ── GA4: call, WhatsApp and mobile-bar CTA click tracking (forms untouched) ── */
 (function trackContactClicks() {
   // One delegated listener so links added later (e.g. the mobile bottom bar) are counted too
   document.addEventListener('click', function (e) {
@@ -2744,12 +2744,17 @@ if (document.readyState === 'loading') {
     var href = link.getAttribute('href') || '';
     var name = /^tel:/i.test(href) ? 'phone_click'
       : /(wa\.me|api\.whatsapp\.com|whatsapp:\/\/)/i.test(href) ? 'whatsapp_click'
+      : link.classList && link.classList.contains('mbb-apply') ? 'cta_click'
       : null;
     if (!name) return;
-    var where = link.closest('.mobile-bottom-bar') ? 'mobile_bar'
-      : link.closest('header, nav') ? 'header'
+    var where = link.closest('.mobile-bottom-bar, .mbb, .mbb-apply') ? 'mobile_bar'
+      : link.closest('header, .ab-mmenu') ? 'header'
       : link.closest('footer') ? 'footer'
       : link.closest('form, .lead-card, .lp-form-box, #form-container') ? 'form_card'
+      : link.closest('.ab-hero, .ab-chero') ? 'hero'
+      : link.closest('.ab-side, .ab-sidecard') ? 'sidecard'
+      : link.closest('.ab-inline-cta') ? 'inline_cta'
+      : link.closest('nav') ? 'header'
       : 'page_body';
     try {
       window.gtag('event', name, {
@@ -2759,6 +2764,149 @@ if (document.readyState === 'loading') {
       });
     } catch (_) {}
   }, true);
+})();
+
+/* ── GA4: on-page calculator & checker widget tracking (non-form tools only) ── */
+(function trackOnPageTools() {
+  var interacted = {};
+  var completed = {};
+
+  function sendToolEvent(eventName, toolName) {
+    if (typeof window.gtag !== 'function' || !toolName) return;
+    try {
+      window.gtag('event', eventName, {
+        tool_name: toolName,
+        page_path: window.location.pathname,
+        transport_type: 'beacon'
+      });
+    } catch (_) {}
+  }
+
+  function markInteract(toolName) {
+    if (!toolName || interacted[toolName]) return;
+    interacted[toolName] = true;
+    sendToolEvent('tool_interact', toolName);
+  }
+
+  function markComplete(toolName) {
+    if (!toolName || completed[toolName]) return;
+    completed[toolName] = true;
+    sendToolEvent('tool_complete', toolName);
+  }
+
+  function hasValidResult(container, toolName) {
+    if (toolName === 'ielts_band_calculator') {
+      var band = container.querySelector('#bcBand');
+      return !!(band && band.textContent.trim());
+    }
+    if (toolName === 'ielts_cost_calculator') {
+      var tot = container.querySelector('#fcTotal');
+      return !!(tot && tot.textContent.trim());
+    }
+    if (toolName === 'emi_calculator') {
+      var emi = container.querySelector('[data-o="emi"], #calcOutputEMI');
+      return !!(emi && emi.textContent.trim() && emi.textContent.trim() !== '—');
+    }
+    if (toolName === 'cgpa_converter') {
+      var a = container.querySelector('[data-o="a"]');
+      var b = container.querySelector('[data-o="b"]');
+      return !!((a && a.textContent.indexOf('/') !== -1) || (b && b.textContent.indexOf('/') !== -1));
+    }
+    if (toolName === 'first_year_cost_calculator') {
+      var inr = container.querySelector('[data-o="inr"]');
+      return !!(inr && inr.textContent.trim() && inr.textContent.trim() !== '—');
+    }
+    if (toolName === 'study_cost_calculator') {
+      var tuition = container.querySelector('#calcOutputTuition');
+      return !!(tuition && tuition.textContent.trim());
+    }
+    return false;
+  }
+
+  function bindToolContainer(container, toolName) {
+    if (!container || container.dataset.toolTracked === '1') return;
+    container.dataset.toolTracked = '1';
+
+    var onFieldEvent = function (e) {
+      var target = e.target;
+      if (!target || (target.closest && target.closest('form, .calc-lead-box, .elig-lead-form'))) return;
+      if (!target.matches || !target.matches('input, select, textarea')) return;
+      markInteract(toolName);
+      if (toolName !== 'telangana_scholarship_checker' && toolName !== 'eligibility_checker') {
+        if (hasValidResult(container, toolName)) markComplete(toolName);
+      }
+    };
+
+    container.addEventListener('input', onFieldEvent);
+    container.addEventListener('change', onFieldEvent);
+
+    container.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || (target.closest && target.closest('form, .calc-lead-box, .elig-lead-form'))) return;
+
+      var chip = target.closest && target.closest('[data-set]');
+      if (chip) {
+        markInteract(toolName);
+        if (hasValidResult(container, toolName)) markComplete(toolName);
+        return;
+      }
+
+      if (toolName === 'telangana_scholarship_checker') {
+        var goBtn = target.closest && target.closest('#tgc_go');
+        if (goBtn) {
+          var out = container.querySelector('#tgc_out');
+          if (out && !out.hidden && out.textContent.trim() && out.textContent.indexOf('Please answer all 5') === -1) {
+            markInteract(toolName);
+            markComplete(toolName);
+          }
+        }
+        return;
+      }
+
+      if (toolName === 'eligibility_checker') {
+        var opt = target.closest && target.closest('.elig-option');
+        if (opt) markInteract(toolName);
+      }
+    });
+
+    if (toolName === 'eligibility_checker' && 'MutationObserver' in window) {
+      var resultStep = container.querySelector('.eligibility-step[data-step="result"]');
+      if (resultStep) {
+        var obs = new MutationObserver(function () {
+          if (resultStep.classList.contains('active') && resultStep.querySelector('#eligResultDisplay')) {
+            markComplete(toolName);
+            obs.disconnect();
+          }
+        });
+        obs.observe(resultStep, { attributes: true, attributeFilter: ['class'] });
+      }
+    }
+  }
+
+  function initTools() {
+    bindToolContainer(document.getElementById('bandCalc'), 'ielts_band_calculator');
+    bindToolContainer(document.getElementById('feeCalc'), 'ielts_cost_calculator');
+    bindToolContainer(document.getElementById('emi-tool'), 'emi_calculator');
+    bindToolContainer(document.getElementById('gpa-tool'), 'cgpa_converter');
+    document.querySelectorAll('.fyc').forEach(function (el) {
+      bindToolContainer(el, 'first_year_cost_calculator');
+    });
+    var calcSection = document.getElementById('calculator');
+    if (calcSection && calcSection.classList.contains('calc-section')) {
+      calcSection.querySelectorAll('.calc-card').forEach(function (card) {
+        if (card.querySelector('#calcDest')) bindToolContainer(card, 'study_cost_calculator');
+        else if (card.querySelector('#loanAmount')) bindToolContainer(card, 'emi_calculator');
+      });
+    }
+    bindToolContainer(document.querySelector('.tg-check'), 'telangana_scholarship_checker');
+    bindToolContainer(document.querySelector('.eligibility-card'), 'eligibility_checker');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initTools);
+  } else {
+    initTools();
+  }
 })();
 
 /* ── Spam trap ───────────────────────────────────────────────

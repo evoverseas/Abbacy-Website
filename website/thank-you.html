@@ -267,6 +267,7 @@
       <h1>Thank you, we&#8217;ve got your details.</h1>
       <p class="ab-ty__lead">Your enquiry has reached our counsellors at the Himayatnagar office.</p>
       <p class="ab-ty__hours" data-hours></p>
+      <p class="ab-ty__note" id="tySourceStep" style="margin:0 0 16px" hidden></p>
       <div class="ab-ty__fast">
         <p><strong>Want to start faster?</strong> Send your latest marksheet, or just your course and budget, on WhatsApp. A counsellor can look at it before your call.</p>
         <a class="ab-btn ab-btn--wa ab-btn--block" id="tyWa" href="https://wa.me/918309713212?text=Hi%20Abbacy%2C%20I%20just%20sent%20my%20details%20on%20your%20website.%20Here%20is%20my%20marksheet%20%2F%20course%20and%20budget%3A" target="_blank" rel="noopener"><svg aria-hidden="true"><use href="#i-wa"/></svg> Send my details on WhatsApp</a>
@@ -297,9 +298,30 @@
 </section>
 </main>
 <script>
-  // Show guides for the country the student chose (thank-you.html?destination=...)
+  // Show guides for the country the student chose (?destination=...) and a next step for ?source=...
   (function () {
-    var dest = (new URLSearchParams(location.search).get('destination') || '').toLowerCase();
+    var params = new URLSearchParams(location.search);
+    var dest = (params.get('destination') || '').toLowerCase();
+    var src = (params.get('source') || '').toLowerCase();
+    var srcMap = [
+      [/whatsapp|wa\b/, 'Next step: tap WhatsApp below with your marksheet or target course so our counsellor can reply faster in the same chat.'],
+      [/eligibility/, 'Next step: a counsellor is reviewing your eligibility answers to shortlist Dream, Target and Safe universities.'],
+      [/emi|cost-loan|calculator/, 'Next step: keep your target intake and budget or loan amount handy — we will share a country cost sheet and loan options.'],
+      [/scholarship|vidya-nidhi/, 'Next step: keep your income certificate and graduation marks memo ready so we can check your scholarship fit.'],
+      [/ielts|pte|gre|duolingo|coaching/, 'Next step: we will message you the next free demo class timing and help you pick the right test plan.'],
+      [/cgpa|gpa/, 'Next step: share your consolidated marks memo on WhatsApp if you want us to check university-specific GPA cut-offs.'],
+      [/visa|vfs|consulate|f1/, 'Next step: keep your offer letter, financial proofs and passport ready for your visa document check.']
+    ];
+    var stepEl = document.getElementById('tySourceStep');
+    if (stepEl && src) {
+      for (var j = 0; j < srcMap.length; j++) {
+        if (srcMap[j][0].test(src)) {
+          stepEl.textContent = srcMap[j][1];
+          stepEl.hidden = false;
+          break;
+        }
+      }
+    }
     var sets = [
       [/ielts|pte|gre|duolingo|coaching/, 'English test', [['guide-ielts.html', 'IELTS vs PTE vs Duolingo'], ['ielts-exam-fee-in-india.html', 'IELTS exam fee in India'], ['pte-exam-fee-in-india.html', 'PTE exam fee in India'], ['study-in-uk-without-ielts.html', 'Study in the UK without IELTS']]],
       [/daad|germany/, 'Germany', [['study-in-germany-for-free.html', 'Study in Germany for free'], ['ms-in-germany-cost-and-blocked-account.html', 'MS in Germany cost & blocked account'], ['germany-student-visa-from-india.html', 'Germany student visa from India'], ['daad-scholarship-germany.html', 'DAAD scholarship guide']]],
